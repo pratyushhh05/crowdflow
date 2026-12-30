@@ -2,7 +2,7 @@
 
 CrowdFlow is a real-time crowd simulation and evacuation analysis platform currently under development. It is designed for creating 2D floor plans, simulating thousands of autonomous agents, analyzing congestion, comparing evacuation scenarios, and benchmarking computational performance.
 
-> **Note:** Only repository initialization is complete so far. The sections below describe the planned system unless explicitly noted otherwise.
+> **Note:** Only repository initialization and the C++20 engine build foundation are complete so far. The sections below describe the planned system unless explicitly noted otherwise. See [docs/development.md](docs/development.md) for build instructions.
 
 ---
 
@@ -105,7 +105,7 @@ flowchart LR
 ## Development Roadmap
 
 - [x] Repository initialization
-- [ ] C++ engine foundation, CMake and GoogleTest
+- [x] C++ engine foundation, CMake and GoogleTest
 - [ ] Initial GitHub Actions CI
 - [ ] Grid environment and scenario loading
 - [ ] Dijkstra, A\* and flow-field pathfinding
@@ -126,6 +126,8 @@ flowchart LR
 
 ## Current Development Status
 
-- **Implemented:** Repository setup (`AGENTS.md`, `README.md`, `.gitignore`, `.gitattributes`).
-- **Not Yet Implemented:** C++20 simulation engine, GitHub Actions CI, Spring Boot backend, React/PixiJS frontend, PostgreSQL schema, and Docker Compose configuration.
-- **Next Milestone:** C++ engine foundation, CMake build setup, and GoogleTest integration.
+- **Implemented:**
+  - Repository setup (`AGENTS.md`, `README.md`, `.gitignore`, `.gitattributes`).
+  - C++20 engine foundation: CMake build (`crowdflow_core` library, `crowdflow_engine` CLI, `crowdflow_tests`), GoogleTest/CTest integration, and a CLI that reports the engine version. Manually verified with MSVC 19.52 / CMake 4.3.1 on Windows and, independently, with GCC 14.2.0 / CMake 4.5.2 on Linux (Debug and Release builds, all tests passing, builds without tests). Automated GitHub Actions CI is not yet in place.
+- **Not Yet Implemented:** Simulation functionality (grids, agents, pathfinding, collision avoidance, OpenMP), GitHub Actions CI, Spring Boot backend, React/PixiJS frontend, PostgreSQL schema, and Docker Compose configuration.
+- **Next Milestone:** Initial GitHub Actions CI.
