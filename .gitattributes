@@ -1,0 +1,99 @@
+# ==============================================================================
+# CrowdFlow .gitattributes
+# Consistent cross-platform line endings for Windows and Linux development.
+# ==============================================================================
+
+# Default text normalization to LF
+* text=auto eol=lf
+
+# --- C / C++ and CMake ---
+*.c             text eol=lf
+*.cc            text eol=lf
+*.cpp           text eol=lf
+*.cxx           text eol=lf
+*.h             text eol=lf
+*.hh            text eol=lf
+*.hpp           text eol=lf
+*.hxx           text eol=lf
+*.ipp           text eol=lf
+*.tpp           text eol=lf
+CMakeLists.txt  text eol=lf
+*.cmake         text eol=lf
+
+# --- Java / Maven ---
+*.java          text eol=lf
+*.properties    text eol=lf
+*.xml           text eol=lf
+mvnw            text eol=lf
+
+# --- Frontend (React / TypeScript / Web) ---
+*.ts            text eol=lf
+*.tsx           text eol=lf
+*.js            text eol=lf
+*.jsx           text eol=lf
+*.mjs           text eol=lf
+*.cjs           text eol=lf
+*.css           text eol=lf
+*.scss          text eol=lf
+*.html          text eol=lf
+*.svg           text eol=lf
+
+# --- Data, configuration, SQL, and documentation ---
+*.json          text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.toml          text eol=lf
+*.md            text eol=lf
+*.txt           text eol=lf
+*.sql           text eol=lf
+*.csv           text eol=lf
+Dockerfile      text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.editorconfig   text eol=lf
+.env.example    text eol=lf
+
+# --- Unix shell scripts (must use LF) ---
+*.sh            text eol=lf
+*.bash          text eol=lf
+
+# --- Windows batch scripts (require CRLF) ---
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+mvnw.cmd        text eol=crlf
+
+# --- Binary assets (no line-ending conversion or text diffing) ---
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.webp          binary
+*.ico           binary
+*.bmp           binary
+*.tif           binary
+*.tiff          binary
+*.woff          binary
+*.woff2         binary
+*.ttf           binary
+*.otf           binary
+*.eot           binary
+*.pdf           binary
+*.zip           binary
+*.tar           binary
+*.gz            binary
+*.7z            binary
+*.jar           binary
+*.war           binary
+*.mp4           binary
+*.webm          binary
+*.wav           binary
+*.mp3           binary
+*.wasm          binary
+*.exe           binary
+*.dll           binary
+*.so            binary
+*.dylib         binary
+*.a             binary
+*.lib           binary
+*.o             binary
+*.obj           binary

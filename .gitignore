@@ -1,0 +1,164 @@
+# ==============================================================================
+# CrowdFlow .gitignore
+# Scoped exclusions for C++/CMake, Visual Studio, Java/Maven, Node/Frontend,
+# local IDE config, secrets, logs, database volumes, and raw benchmark outputs.
+#
+# Preserved (committable):
+#   - Source files, CMakeLists.txt, CMakePresets.json
+#   - Maven wrapper (.mvn/wrapper/maven-wrapper.jar, mvnw, mvnw.cmd)
+#   - Dependency lockfiles (package-lock.json, etc.)
+#   - .env.example
+#   - Shared scenario datasets and curated benchmark reports
+# ==============================================================================
+
+# --- CMake build directories and generated files ---
+build/
+/out/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+install_manifest.txt
+compile_commands.json
+.ninja_deps
+.ninja_log
+build.ninja
+rules.ninja
+Testing/
+_deps/
+
+# --- C and C++ compiled artifacts ---
+*.o
+*.obj
+*.lo
+*.slo
+*.a
+*.la
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+a.out
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.pch
+*.ipch
+*.iobj
+*.ipdb
+*.tlog
+
+# --- Visual Studio generated files ---
+.vs/
+*.sln
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.vc.db
+*.opensdf
+*.sdf
+*.aps
+*.ncb
+*.opt
+*.plg
+*.bsc
+*.sbr
+
+# --- Local IDE and editor configurations ---
+.vscode/
+.idea/
+*.iml
+*.iws
+*.ipr
+.classpath
+.project
+.settings/
+*.swp
+*.swo
+*~
+
+# --- Java and Maven build outputs ---
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+replay_pid*
+
+# Preserve Maven wrapper JAR (root or subdirectory)
+!**/.mvn/wrapper/maven-wrapper.jar
+
+# --- Node.js dependencies and frontend build outputs ---
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.cache/
+.parcel-cache/
+.eslintcache
+*.tsbuildinfo
+coverage/
+
+# --- Environment files and secrets ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# --- Local logs ---
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Temporary and OS-generated files ---
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- Local database volumes ---
+pgdata/
+.pgdata/
+docker/postgres/data/
+volumes/postgres/
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# --- Generated benchmark and profiling outputs ---
+# Curated reports (e.g., benchmarks/reports/) remain committable.
+benchmarks/results/
+benchmarks/raw/
+benchmarks/output/
+benchmarks/tmp/
+*.prof
+*.profraw
+*.profdata
+callgrind.out.*
+gmon.out
