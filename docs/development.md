@@ -29,12 +29,14 @@ Only the engine build foundation exists at this point; the backend, frontend and
 
 ### Verification status
 
-| Platform | Toolchain | How verified | Result |
+| Platform | Toolchain | Verification type | Result |
 | --- | --- | --- | --- |
-| Windows 11 | MSVC 19.52, CMake 4.3.1, Visual Studio 18 2026 generator | Manual local build | Debug/Release builds, 2/2 tests in each, `BUILD_TESTING=OFF` builds |
-| Linux | GCC 14.2.0, CMake 4.5.2 | Manual, independent build of the engine foundation | Debug/Release builds, 2/2 tests in each, both executables printed the expected version, `BUILD_TESTING=OFF` Debug/Release builds |
+| Windows 11 | MSVC 19.52, CMake 4.3.1, Visual Studio 18 2026 generator | Manual local verification | Debug/Release builds, 2/2 tests in each, `BUILD_TESTING=OFF` builds |
+| Linux | GCC 14.2.0, CMake 4.5.2 | Manual independent verification | Debug/Release builds, 2/2 tests in each, expected CLI output, `BUILD_TESTING=OFF` Debug/Release builds (including revised CMake warning expressions) |
+| GitHub Actions CI (`windows-2025-vs2026`) | MSVC x64, Visual Studio 18 2026 generator, CMake 4.2+ | Automated CI (`.github/workflows/engine-ci.yml`, pull request `#2`) | Debug and Release builds, CTest, and CLI smoke tests passed |
+| GitHub Actions CI (`ubuntu-24.04`) | GCC / G++, Ninja, CMake | Automated CI (`.github/workflows/engine-ci.yml`, pull request `#2`) | Debug and Release builds, CTest, `BUILD_TESTING=OFF` Release build, and CLI smoke tests passed |
 
-> **Note:** The Linux result is a one-off **manual** verification. It was performed before the warning generator expressions in `CMakeLists.txt` were rewritten into their quoted, semicolon-separated form (same flags, different syntax); that revised file has not yet been re-run on Linux. Automated **GitHub Actions CI is not yet implemented** and is the next planned milestone.
+> **Note:** Automated GitHub-hosted execution of all five configurations in `Engine CI` succeeded on pull request `#2` (workflow run `#1`). The post-merge `push` workflow on `main` executes once the pull request is merged.
 
 ---
 
@@ -100,6 +102,9 @@ This is purely a convenience; nothing in the build depends on it.
 
 ```text
 crowdflow/
+├── .github/
+│   └── workflows/
+│       └── engine-ci.yml             # GitHub Actions CI workflow (Engine CI)
 ├── AGENTS.md                         # Engineering guidelines
 ├── README.md                         # Project overview and status
 ├── docs/
@@ -272,7 +277,101 @@ cmake --build build/engine-notests --parallel
 
 ---
 
-## 10. Common Build Issues
+## 10. Continuous Integration
+
+Automated compilation, unit testing and CLI smoke testing are defined in `.github/workflows/engine-ci.yml` under the workflow name **Engine CI**.
+
+> **Verification:** All five GitHub-hosted CI configurations passed on pull request `#2` (workflow run `#1`). The post-merge `push` workflow on `main` runs upon merge.
+
+### Automated Build Configurations
+
+`Engine CI` runs five independent checks in parallel (`fail-fast: false` on every matrix so one failure does not cancel the others):
+
+| Job | Runner | Compiler & Generator | Configuration | `BUILD_TESTING` | Verification Steps |
+| --- | --- | --- | --- | --- | --- |
+| `Windows MSVC (Debug)` | `windows-2025-vs2026` | MSVC x64, `Visual Studio 18 2026` (`-A x64`) | `Debug` | `ON` | Toolchain/CMake 4.2+ check, configure, build, CTest, CLI smoke test |
+| `Windows MSVC (Release)` | `windows-2025-vs2026` | MSVC x64, `Visual Studio 18 2026` (`-A x64`) | `Release` | `ON` | Toolchain/CMake 4.2+ check, configure, build, CTest, CLI smoke test |
+| `Linux GCC (Debug)` | `ubuntu-24.04` | GCC / G++, `Ninja` | `Debug` | `ON` | Toolchain check, configure, build, CTest, CLI smoke test |
+| `Linux GCC (Release)` | `ubuntu-24.04` | GCC / G++, `Ninja` | `Release` | `ON` | Toolchain check, configure, build, CTest, CLI smoke test |
+| `Linux GCC Release (No Tests)` | `ubuntu-24.04` | GCC / G++, `Ninja` | `Release` | `OFF` | Toolchain check, configure, verify GoogleTest not fetched and `crowdflow_tests` not generated, build, CLI smoke test |
+
+### Workflow Triggers and Concurrency
+
+- **Triggers:**
+  - `pull_request` targeting `main` (without path filters initially).
+  - `push` to `main`.
+  - `workflow_dispatch` for manual runs from the GitHub Actions tab.
+  - Ordinary pushes to feature branches with an open pull request trigger only `pull_request`, avoiding duplicate runs.
+- **Concurrency:**
+  - Runs are grouped by workflow and pull request number (or Git ref when not a pull request), so unrelated pull requests never cancel one another.
+  - Superseded runs on the same pull request or non-`main` branch are cancelled automatically (`cancel-in-progress: true`).
+  - On `main`, running jobs are not cancelled mid-flight (`cancel-in-progress: false`). Note that GitHub Actions concurrency still keeps at most one running and one pending run per concurrency group, so a newer pending run on `main` can replace an older pending run.
+- **Security & dependencies:**
+  - Runs with read-only permissions (`contents: read`), uses `pull_request` (never `pull_request_target`), requires no repository secrets, pins `actions/checkout` to an immutable commit SHA with `persist-credentials: false`, and preserves SHA-256 verification for GoogleTest in `engine/CMakeLists.txt`.
+  - Dependency caching is intentionally omitted initially so baseline CI execution times can be measured first.
+
+### Interpreting Failed Checks
+
+When a check fails in a pull request, open the failing job in the GitHub **Checks** tab and inspect which step failed:
+
+| Failing Step | Likely Cause |
+| --- | --- |
+| `Verify toolchain` / `Verify toolchain and CMake 4.2+` | Runner image change or missing compatible CMake/Visual Studio/GCC tooling. |
+| `Configure` | CMake syntax/configuration error, incompatible generator flag, or GoogleTest download/SHA-256 checksum failure. |
+| `Verify tests disabled and GoogleTest not fetched` | `BUILD_TESTING=OFF` accidentally fetched `_deps` or still defined the `crowdflow_tests` target. |
+| `Build` | C++20 compilation or linker error, or a platform-specific issue (for example, MSVC vs. GCC headers or `/W4` vs. `-Wall -Wextra -Wpedantic` behavior). |
+| `Test` | One or more GoogleTest assertions failed, or CTest found zero tests (`--no-tests=error`). Check the failing test output printed by `--output-on-failure`. |
+| `Smoke test` / `Verify test binary absent and run smoke test` | `crowdflow_engine` exited non-zero, emitted stderr output, printed more or fewer than one line, or did not match `CrowdFlow Simulation Engine vMAJOR.MINOR.PATCH`. |
+
+If only `Release` fails while `Debug` passes (or vice versa), look for optimization-sensitive undefined behavior, uninitialized variables, or code that relies on `assert()` side effects. If only one OS fails, look for compiler/standard-library header differences or Windows/POSIX path differences.
+
+### Reproducing Equivalent Checks Locally
+
+Run from the repository root using a clean build directory.
+
+**Windows (MSVC x64, PowerShell):**
+
+```powershell
+# Configure once (multi-config generator)
+cmake -S engine -B build/engine -G "Visual Studio 18 2026" -A x64
+
+# Debug build, tests, and smoke check
+cmake --build build/engine --config Debug --parallel
+ctest --test-dir build/engine -C Debug --output-on-failure --no-tests=error
+.\build\engine\Debug\crowdflow_engine.exe
+
+# Release build, tests, and smoke check
+cmake --build build/engine --config Release --parallel
+ctest --test-dir build/engine -C Release --output-on-failure --no-tests=error
+.\build\engine\Release\crowdflow_engine.exe
+```
+
+**Linux (GCC + Ninja, Bash):**
+
+```bash
+# Debug build, tests, and smoke check
+cmake -S engine -B build/engine-debug -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/engine-debug --parallel
+ctest --test-dir build/engine-debug --output-on-failure --no-tests=error
+./build/engine-debug/crowdflow_engine
+
+# Release build, tests, and smoke check
+cmake -S engine -B build/engine-release -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build/engine-release --parallel
+ctest --test-dir build/engine-release --output-on-failure --no-tests=error
+./build/engine-release/crowdflow_engine
+
+# Release build without tests
+cmake -S engine -B build/engine-notests -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build/engine-notests --parallel
+./build/engine-notests/crowdflow_engine
+```
+
+*(If `ninja` is not installed locally on Linux, omit `-G Ninja` to use the default `Unix Makefiles` generator.)*
+
+---
+
+## 11. Common Build Issues
 
 | Symptom | Cause and fix |
 | --- | --- |
