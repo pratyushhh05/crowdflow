@@ -1,0 +1,345 @@
+name: Engine CI
+
+# Quoted "on" avoids YAML 1.1 implicit boolean interpretation in tools such as PyYAML.
+"on":
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same pull request or non-main branch without
+# affecting unrelated pull requests. On main, running jobs are not cancelled
+# mid-flight (note: GitHub Actions concurrency may still replace an older
+# pending run in the same group with a newer pending run).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  windows-msvc:
+    name: Windows MSVC (${{ matrix.build_type }})
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type:
+          - Debug
+          - Release
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain and CMake 4.2+
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $minCmakeVersion = [version]'4.2.0'
+
+          function Get-CmakeVersion {
+            $line = (& cmake --version | Select-Object -First 1)
+            if ($LASTEXITCODE -ne 0) {
+              throw "cmake --version failed with exit code $LASTEXITCODE"
+            }
+            if ($line -match 'cmake version (\d+\.\d+\.\d+)') {
+              return [version]$Matches[1]
+            }
+            throw "Could not parse CMake version from: $line"
+          }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
+
+          $vsPath = & $vswhere -version '[18.0,19.0)' -latest -products * -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsPath)) {
+            throw "Visual Studio 2026 (version 18.x) installation not found."
+          }
+
+          $vsName = & $vswhere -version '[18.0,19.0)' -latest -products * -property displayName
+          $vsVer  = & $vswhere -version '[18.0,19.0)' -latest -products * -property installationVersion
+          Write-Host "Visual Studio: $vsName ($vsVer)"
+          Write-Host "Install Path:  $vsPath"
+
+          $vcToolsFile = Join-Path $vsPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+          if (Test-Path $vcToolsFile) {
+            $vcToolsVer = (Get-Content -Path $vcToolsFile -Raw).Trim()
+            Write-Host "MSVC Toolset:  $vcToolsVer"
+          }
+
+          $cmakeCmd = Get-Command cmake -ErrorAction SilentlyContinue
+          $currentVersion = if ($cmakeCmd) { Get-CmakeVersion } else { [version]'0.0.0' }
+
+          if ($currentVersion -lt $minCmakeVersion) {
+            Write-Host "Active CMake ($currentVersion) is older than $minCmakeVersion; falling back to Visual Studio 2026 bundled CMake."
+            $bundledCmakeDir = Join-Path $vsPath 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+            $bundledCmakeExe = Join-Path $bundledCmakeDir 'cmake.exe'
+            if (-not (Test-Path $bundledCmakeExe)) {
+              throw "Compatible CMake (>= $minCmakeVersion) not found on PATH or at $bundledCmakeExe"
+            }
+            $env:PATH = "$bundledCmakeDir;$env:PATH"
+            Add-Content -Path $env:GITHUB_PATH -Value $bundledCmakeDir
+            $currentVersion = Get-CmakeVersion
+          }
+
+          if ($currentVersion -lt $minCmakeVersion) {
+            throw "CMake >= $minCmakeVersion is required for Visual Studio 18 2026, but resolved CMake is $currentVersion"
+          }
+
+          $cmakeExe = (Get-Command cmake).Source
+          $ctestExe = (Get-Command ctest).Source
+          if ((Split-Path -Parent $cmakeExe) -ne (Split-Path -Parent $ctestExe)) {
+            throw "Incompatible tool resolution: cmake ($cmakeExe) and ctest ($ctestExe) are in different directories."
+          }
+
+          Write-Host "CMake path: $cmakeExe"
+          Write-Host "CTest path: $ctestExe"
+          & cmake --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ctest --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure
+        run: cmake -S engine -B build/engine -G "Visual Studio 18 2026" -A x64
+
+      - name: Build
+        run: cmake --build build/engine --config ${{ matrix.build_type }} --parallel
+
+      - name: Test
+        run: ctest --test-dir build/engine -C ${{ matrix.build_type }} --output-on-failure --no-tests=error
+
+      - name: Smoke test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = ".\build\engine\${{ matrix.build_type }}\crowdflow_engine.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected executable not found: $exe"
+          }
+
+          $stdoutFile = [System.IO.Path]::GetTempFileName()
+          $stderrFile = [System.IO.Path]::GetTempFileName()
+          try {
+            $proc = Start-Process -FilePath $exe -NoNewWindow -Wait -PassThru `
+              -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+
+            if ($proc.ExitCode -ne 0) {
+              throw "crowdflow_engine exited with code $($proc.ExitCode)"
+            }
+
+            $stderrText = Get-Content -Path $stderrFile -Raw
+            if (-not [string]::IsNullOrEmpty($stderrText)) {
+              throw "Unexpected stderr output from crowdflow_engine: $stderrText"
+            }
+
+            $rawStdout = Get-Content -Path $stdoutFile -Raw
+            if ([string]::IsNullOrEmpty($rawStdout)) {
+              throw "crowdflow_engine produced no output."
+            }
+
+            $normalized = $rawStdout -replace "`r`n", "`n"
+            if ($normalized.EndsWith("`n")) {
+              $normalized = $normalized.Substring(0, $normalized.Length - 1)
+            }
+            $lines = @($normalized -split "`n")
+
+            if ($lines.Count -ne 1) {
+              throw "Expected exactly 1 output line, got $($lines.Count): $rawStdout"
+            }
+
+            $line = $lines[0]
+            Write-Host "Smoke test output: $line"
+
+            $pattern = '^CrowdFlow Simulation Engine v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+            if ($line -cnotmatch $pattern) {
+              throw "Unexpected crowdflow_engine output: '$line'"
+            }
+          }
+          finally {
+            Remove-Item -Path $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
+          }
+
+  linux-gcc:
+    name: Linux GCC (${{ matrix.build_type }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type:
+          - Debug
+          - Release
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: |
+          set -euo pipefail
+          gcc --version
+          g++ --version
+          cmake --version
+          ctest --version
+          ninja --version
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          cmake -S engine -B build/engine \
+            -G Ninja \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+
+      - name: Build
+        run: cmake --build build/engine --parallel
+
+      - name: Test
+        run: ctest --test-dir build/engine --output-on-failure --no-tests=error
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          exe="./build/engine/crowdflow_engine"
+          if [[ ! -x "${exe}" ]]; then
+            echo "ERROR: Expected executable not found or not executable: ${exe}" >&2
+            exit 1
+          fi
+
+          stdout_file="$(mktemp)"
+          stderr_file="$(mktemp)"
+          trap 'rm -f "${stdout_file}" "${stderr_file}"' EXIT
+
+          "${exe}" >"${stdout_file}" 2>"${stderr_file}"
+
+          if [[ -s "${stderr_file}" ]]; then
+            echo "ERROR: Unexpected stderr output from crowdflow_engine:" >&2
+            cat "${stderr_file}" >&2
+            exit 1
+          fi
+
+          mapfile -t lines < "${stdout_file}"
+          line_count="${#lines[@]}"
+          if [[ "${line_count}" -ne 1 ]]; then
+            echo "ERROR: Expected exactly 1 output line, got ${line_count}" >&2
+            cat "${stdout_file}" >&2
+            exit 1
+          fi
+
+          output="${lines[0]}"
+          echo "Smoke test output: ${output}"
+
+          pattern='^CrowdFlow Simulation Engine v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "${output}" =~ ${pattern} ]]; then
+            echo "ERROR: Unexpected crowdflow_engine output: '${output}'" >&2
+            exit 1
+          fi
+
+  linux-gcc-no-tests:
+    name: Linux GCC Release (No Tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: |
+          set -euo pipefail
+          gcc --version
+          g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Configure without tests
+        run: |
+          set -euo pipefail
+          cmake -S engine -B build/engine \
+            -G Ninja \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF
+
+      - name: Verify tests disabled and GoogleTest not fetched
+        run: |
+          set -euo pipefail
+          if [[ -e build/engine/_deps ]]; then
+            echo "ERROR: Expected no FetchContent _deps directory when BUILD_TESTING=OFF." >&2
+            exit 1
+          fi
+          targets="$(ninja -C build/engine -t targets all)"
+          if grep -Eq '(^|/)crowdflow_tests:' <<< "$targets"; then
+            echo "ERROR: crowdflow_tests target should not be generated when BUILD_TESTING=OFF." >&2
+            exit 1
+          fi
+          echo "Verified: GoogleTest was not fetched and crowdflow_tests target was not generated."
+
+      - name: Build
+        run: cmake --build build/engine --parallel
+
+      - name: Verify test binary absent and run smoke test
+        run: |
+          set -euo pipefail
+          if [[ -e build/engine/crowdflow_tests ]]; then
+            echo "ERROR: crowdflow_tests binary should not exist when BUILD_TESTING=OFF." >&2
+            exit 1
+          fi
+
+          exe="./build/engine/crowdflow_engine"
+          if [[ ! -x "${exe}" ]]; then
+            echo "ERROR: Expected executable not found or not executable: ${exe}" >&2
+            exit 1
+          fi
+
+          stdout_file="$(mktemp)"
+          stderr_file="$(mktemp)"
+          trap 'rm -f "${stdout_file}" "${stderr_file}"' EXIT
+
+          "${exe}" >"${stdout_file}" 2>"${stderr_file}"
+
+          if [[ -s "${stderr_file}" ]]; then
+            echo "ERROR: Unexpected stderr output from crowdflow_engine:" >&2
+            cat "${stderr_file}" >&2
+            exit 1
+          fi
+
+          mapfile -t lines < "${stdout_file}"
+          line_count="${#lines[@]}"
+          if [[ "${line_count}" -ne 1 ]]; then
+            echo "ERROR: Expected exactly 1 output line, got ${line_count}" >&2
+            cat "${stdout_file}" >&2
+            exit 1
+          fi
+
+          output="${lines[0]}"
+          echo "Smoke test output: ${output}"
+
+          pattern='^CrowdFlow Simulation Engine v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "${output}" =~ ${pattern} ]]; then
+            echo "ERROR: Unexpected crowdflow_engine output: '${output}'" >&2
+            exit 1
+          fi

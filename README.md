@@ -1,8 +1,10 @@
 # CrowdFlow
 
+[![Engine CI](https://github.com/pratyushhh05/crowdflow/actions/workflows/engine-ci.yml/badge.svg?branch=main)](https://github.com/pratyushhh05/crowdflow/actions/workflows/engine-ci.yml)
+
 CrowdFlow is a real-time crowd simulation and evacuation analysis platform currently under development. It is designed for creating 2D floor plans, simulating thousands of autonomous agents, analyzing congestion, comparing evacuation scenarios, and benchmarking computational performance.
 
-> **Note:** Only repository initialization and the C++20 engine build foundation are complete so far. The sections below describe the planned system unless explicitly noted otherwise. See [docs/development.md](docs/development.md) for build instructions.
+> **Note:** Only repository initialization, the C++20 engine build foundation, and the initial GitHub Actions CI workflow definition (pending first GitHub Actions verification) are in place so far. The sections below describe the planned system unless explicitly noted otherwise. See [docs/development.md](docs/development.md) for build and CI instructions.
 
 ---
 
@@ -128,6 +130,7 @@ flowchart LR
 
 - **Implemented:**
   - Repository setup (`AGENTS.md`, `README.md`, `.gitignore`, `.gitattributes`).
-  - C++20 engine foundation: CMake build (`crowdflow_core` library, `crowdflow_engine` CLI, `crowdflow_tests`), GoogleTest/CTest integration, and a CLI that reports the engine version. Manually verified with MSVC 19.52 / CMake 4.3.1 on Windows and, independently, with GCC 14.2.0 / CMake 4.5.2 on Linux (Debug and Release builds, all tests passing, builds without tests). Automated GitHub Actions CI is not yet in place.
-- **Not Yet Implemented:** Simulation functionality (grids, agents, pathfinding, collision avoidance, OpenMP), GitHub Actions CI, Spring Boot backend, React/PixiJS frontend, PostgreSQL schema, and Docker Compose configuration.
-- **Next Milestone:** Initial GitHub Actions CI.
+  - C++20 engine foundation: CMake build (`crowdflow_core` library, `crowdflow_engine` CLI, `crowdflow_tests`), GoogleTest/CTest integration, and a CLI that reports the engine version. Manually verified with MSVC 19.52 / CMake 4.3.1 on Windows and independently verified with GCC 14.2.0 / CMake 4.5.2 on Linux (including independent verification of the revised CMake warning expressions on a Linux/GCC review copy).
+  - Initial GitHub Actions CI workflow (`.github/workflows/engine-ci.yml`, `Engine CI`) covering five automated engine jobs: Windows MSVC Debug/Release, Linux GCC Debug/Release, and Linux GCC Release with `BUILD_TESTING=OFF`. Automated CI verification on GitHub Actions is **pending** the first workflow run.
+- **Not Yet Implemented:** Verified GitHub Actions CI execution on GitHub (pending first run), simulation functionality (grids, agents, pathfinding, collision avoidance, OpenMP), Spring Boot backend, React/PixiJS frontend, PostgreSQL schema, and Docker Compose configuration.
+- **Next Milestone:** Complete GitHub Actions CI verification on the first pull request and merge, then implement grid environment and scenario loading.
