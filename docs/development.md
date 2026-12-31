@@ -29,13 +29,14 @@ Only the engine build foundation exists at this point; the backend, frontend and
 
 ### Verification status
 
-| Platform | Toolchain | How verified | Result |
+| Platform | Toolchain | Verification type | Result |
 | --- | --- | --- | --- |
-| Windows 11 | MSVC 19.52, CMake 4.3.1, Visual Studio 18 2026 generator | Manual local build | Debug/Release builds, 2/2 tests in each, `BUILD_TESTING=OFF` builds |
-| Linux | GCC 14.2.0, CMake 4.5.2 | Manual, independent build of the engine foundation | Debug/Release builds, 2/2 tests in each, both executables printed the expected version, `BUILD_TESTING=OFF` Debug/Release builds |
-| GitHub Actions CI | `windows-2025-vs2026` (MSVC x64) and `ubuntu-24.04` (GCC / Ninja) | `.github/workflows/engine-ci.yml` | **Pending** first automated run on GitHub |
+| Windows 11 | MSVC 19.52, CMake 4.3.1, Visual Studio 18 2026 generator | Manual local verification | Debug/Release builds, 2/2 tests in each, `BUILD_TESTING=OFF` builds |
+| Linux | GCC 14.2.0, CMake 4.5.2 | Manual independent verification | Debug/Release builds, 2/2 tests in each, expected CLI output, `BUILD_TESTING=OFF` Debug/Release builds (including revised CMake warning expressions) |
+| GitHub Actions CI (`windows-2025-vs2026`) | MSVC x64, Visual Studio 18 2026 generator, CMake 4.2+ | Automated CI (`.github/workflows/engine-ci.yml`, pull request `#2`) | Debug and Release builds, CTest, and CLI smoke tests passed |
+| GitHub Actions CI (`ubuntu-24.04`) | GCC / G++, Ninja, CMake | Automated CI (`.github/workflows/engine-ci.yml`, pull request `#2`) | Debug and Release builds, CTest, `BUILD_TESTING=OFF` Release build, and CLI smoke tests passed |
 
-> **Note:** The revised CMake warning generator expressions in `engine/CMakeLists.txt` were also independently reproduced and verified on a Linux/GCC review copy. Automated GitHub Actions CI verification remains **pending** until the first workflow run executes and passes on GitHub.
+> **Note:** Automated GitHub-hosted execution of all five configurations in `Engine CI` succeeded on pull request `#2` (workflow run `#1`). The post-merge `push` workflow on `main` executes once the pull request is merged.
 
 ---
 
@@ -280,7 +281,7 @@ cmake --build build/engine-notests --parallel
 
 Automated compilation, unit testing and CLI smoke testing are defined in `.github/workflows/engine-ci.yml` under the workflow name **Engine CI**.
 
-> **Status:** The workflow definition is implemented and locally syntax-checked; automated GitHub Actions verification is **pending** the first real workflow run on GitHub.
+> **Verification:** All five GitHub-hosted CI configurations passed on pull request `#2` (workflow run `#1`). The post-merge `push` workflow on `main` runs upon merge.
 
 ### Automated Build Configurations
 
